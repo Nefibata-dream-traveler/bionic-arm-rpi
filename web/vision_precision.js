@@ -28,6 +28,16 @@
     else if (Object.keys(calibration).length === 1) ui.handSide.value = Object.keys(calibration)[0];
   } catch (_) { calibration = {}; }
 
+  function showCalibration() {
+    const side = ui.handSide.value;
+    const entry = calibration[side];
+    const steps = [['open', '张手'], ['closed', '握拳'], ['wrist', '腕中立位']];
+    const saved = steps.filter(([key]) => entry?.[key]).map(([, label]) => label);
+    ui.calibrationStatus.textContent = saved.length
+      ? (side === 'left' ? '左手' : '右手') + '已标定 ' + saved.length + '/3　' + saved.join('、')
+      : '依次完成三项标定，每个姿势保持约 3 秒。';
+  }
+  showCalibration();
   function smooth(key, value, now) {
     if (!Number.isFinite(value)) return null;
     if (!filters.has(key)) { filters.set(key, new V.OneEuro()); histories.set(key, []); }
@@ -95,42 +105,61 @@
   }
   function draw(hand) {
     const canvas = el.canvas, box = canvas.getBoundingClientRect();
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const width = Math.max(1, Math.round(box.width * ratio)), height = Math.max(1, Math.round(box.height * ratio));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     const ctx = canvas.getContext('2d');
+    const scale = Math.min(box.width / source.width, box.height / source.height);
+    const frameWidth = source.width * scale, frameHeight = source.height * scale;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, box.width, box.height);
+    ctx.translate((box.width - frameWidth) / 2, (box.height - frameHeight) / 2);
     // Draw the frame used by both models, so the skeleton and image share a timestamp.
-    ctx.drawImage(source, 0, 0, box.width, box.height);
-    ctx.lineWidth = 1.5;
+    ctx.drawImage(source, 0, 0, frameWidth, frameHeight);
+    ctx.lineWidth = Math.max(2, frameWidth / 245);
+    ctx.lineCap = 'round';
     const side = outputSide();
     const body = side && bodySide(side);
     if (body) {
-      ctx.strokeStyle = 'rgba(227,164,90,.9)';
+      ctx.strokeStyle = '#ffbb66';
       const links = [[body.indices[1], body.indices[2]]];
       if ((body.image[body.indices[0]].visibility || 0) >= .65) links.push([body.indices[0], body.indices[1]]);
       for (const [a, b] of links) {
-        ctx.beginPath(); ctx.moveTo(body.image[a].x * box.width, body.image[a].y * box.height);
-        ctx.lineTo(body.image[b].x * box.width, body.image[b].y * box.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(body.image[a].x * frameWidth, body.image[a].y * frameHeight);
+        ctx.lineTo(body.image[b].x * frameWidth, body.image[b].y * frameHeight); ctx.stroke();
       }
     }
     if (!hand) return;
     const points = hand.image;
-    ctx.strokeStyle = 'rgba(88,214,205,.95)'; ctx.fillStyle = '#58d6cd';
-    for (const chain of [[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20]]) {
+    ctx.strokeStyle = '#35edff'; ctx.fillStyle = '#c4fbff';
+    for (const chain of [[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]]) {
       for (let i = 1; i < chain.length; i++) {
         const a = points[chain[i - 1]], b = points[chain[i]];
-        ctx.beginPath(); ctx.moveTo(a.x * box.width, a.y * box.height); ctx.lineTo(b.x * box.width, b.y * box.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(a.x * frameWidth, a.y * frameHeight); ctx.lineTo(b.x * frameWidth, b.y * frameHeight); ctx.stroke();
       }
     }
-    for (const point of points) { ctx.beginPath(); ctx.arc(point.x * box.width, point.y * box.height, 2, 0, Math.PI * 2); ctx.fill(); }
+    const radius = ctx.lineWidth * 1.55;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#087b99';
+    for (const point of points) {
+      ctx.beginPath(); ctx.arc(point.x * frameWidth, point.y * frameHeight, radius, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
   }
   const format = value => Number.isFinite(value) ? value.toFixed(1) + '°' : '--';
+  function gauge(id, angle) {
+    const arc = $(id + 'Arc');
+    $(id).textContent = format(angle);
+    arc.style.visibility = Number.isFinite(angle) ? 'visible' : 'hidden';
+    arc.style.strokeDasharray = Math.min(90, Math.abs(angle || 0)) + ' 91';
+    arc.style.transform = angle < 0 ? 'scaleX(-1)' : '';
+  }
   function calibrationBusy(active) {
     app.calibrating = active;
     for (const id of ['calibrateOpen', 'calibrateClosed', 'calibrateWrist']) $(id).disabled = active;
     document.querySelectorAll('.mode-button').forEach(button => { button.disabled = active; });
     ui.handSide.disabled = active;
+    $('clearCalibration').disabled = active;
+    ui.calibrationStatus.classList.toggle('busy', active);
     refreshControls();
   }
   function finishCalibration(message) {
@@ -193,7 +222,7 @@
           const flex = smooth('wristFlex', wristData.flex, now) - zero.flex;
           const deviation = smooth('wristDeviation', wristData.deviation, now) - zero.deviation;
           values[5] = V.clamp(90 + deviation, 0, 180); values[6] = V.clamp(90 + flex, 0, 180);
-          ui.wristFlex.textContent = format(flex); ui.wristDeviation.textContent = format(deviation);
+          gauge('wristFlex', flex); gauge('wristDeviation', deviation);
           ui.wristQuality.textContent = '相对前臂的估计角；' + (entry && entry.wrist ? '已标定中立位' : '建议标定中立位');
         }
       }
@@ -202,11 +231,13 @@
       const value = fingerData && fingerData[i].joints[j];
       const entry = hand && calibration[hand.side];
       const zero = entry && entry.jointZero && entry.jointZero[i][j] || 0;
-      $('finger' + i + 'joint' + j).textContent = format(Number.isFinite(value) ? smooth('joint' + i + '_' + j, value, now) - zero : null);
+      const cell = $('finger' + i + 'joint' + j);
+      cell.textContent = format(Number.isFinite(value) ? smooth('joint' + i + '_' + j, value, now) - zero : null);
+      cell.classList.toggle('missing', !Number.isFinite(value));
     }
     if (!wristData) {
-      ui.wristFlex.textContent = '--'; ui.wristDeviation.textContent = '--';
-      ui.wristQuality.textContent = '腕关节测量需同侧手肘和手腕同时入镜；缺失时保持该通道';
+      gauge('wristFlex', null); gauge('wristDeviation', null);
+      ui.wristQuality.textContent = '请让同侧肘、腕、手掌同时入镜';
     }
     ui.handQuality.textContent = reason;
     const side = outputSide();
@@ -236,15 +267,17 @@
         if (source.width !== width || source.height !== height) { source.width = width; source.height = height; }
         context.drawImage(el.camera, 0, 0, width, height);
         const now = performance.now() / 1000;
+        const stream = app.cameraStream;
         await hands.send({ image: source });
         await pose.send({ image: source });
-        if (app.cameraOn) process(now);
+        if (app.cameraOn && stream === app.cameraStream) process(now);
       } catch (error) { log('三维识别异常：' + error.message); }
       busy = false;
     }
     requestAnimationFrame(run);
   }
   function start() {
+    fpsCount = 0; fpsStart = performance.now();
     if (running) return;
     if (typeof Hands === 'undefined' || typeof Pose === 'undefined') { log('手部或姿态模型脚本未加载，请检查网络后刷新'); return; }
     hands = new Hands({ locateFile: file => '/vendor/hands/' + file });
@@ -276,8 +309,26 @@
     try { localStorage.removeItem(storageKey); } catch (_) {}
     ui.calibrationStatus.textContent = '标定已清除，请重新张手、握拳和设置腕中立位';
   });
+  function resetMeasurements() {
+    if (capture) finishCalibration('标定已取消，摄像头已停止');
+    latest = null;
+    window.visionPrecision = null;
+    filters.clear(); histories.clear(); lockedSide = null;
+    ui.fingerMeasurements.querySelectorAll('td[id]').forEach(cell => {
+      cell.textContent = '--'; cell.classList.add('missing');
+    });
+    gauge('wristFlex', null); gauge('wristDeviation', null);
+    ui.handQuality.textContent = '等待三维手部关键点';
+    ui.wristQuality.textContent = '让同侧手肘、手腕和手掌同时入镜';
+    app.detectedAngles.fill(null);
+    renderAngles();
+  }
+  resetMeasurements();
+  el.camera.addEventListener('capturestop', resetMeasurements);
   ui.handSide.addEventListener('change', () => {
-    lockedSide = null; lastSideSeen = 0; capture = null; filters.clear(); histories.clear();
+    resetMeasurements();
+    lastSideSeen = 0;
+    showCalibration();
     try { localStorage.setItem('robotarm.hand-side', ui.handSide.value); } catch (_) {}
   });
   el.camera.addEventListener('loadeddata', start);
