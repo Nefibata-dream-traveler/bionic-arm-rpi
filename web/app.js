@@ -215,7 +215,6 @@ function stopCamera() {
   el.cameraLabel.textContent = '启动摄像头';
   el.cameraChip.textContent = 'CAMERA OFF';
   el.cameraChip.classList.remove('active');
-  el.trackingValue.textContent = 'STANDBY';
   $('resolution').textContent = '等待画面';
   $('cameraHint').textContent = '等待摄像头启动';
   el.fpsMetric.textContent = '--';
@@ -259,7 +258,7 @@ async function toggleCamera() {
     el.camera.srcObject = app.cameraStream; app.cameraOn = true;
     await el.camera.play();
     el.cameraFallback.classList.add('hidden'); el.cameraLabel.textContent = '关闭摄像头';
-    el.cameraChip.textContent = 'CAMERA LIVE'; el.trackingValue.textContent = 'READY';
+    el.cameraChip.textContent = 'CAMERA LIVE';
     el.cameraChip.classList.add('active');
     $('resolution').textContent = el.camera.videoWidth + ' × ' + el.camera.videoHeight;
     refreshFollow();

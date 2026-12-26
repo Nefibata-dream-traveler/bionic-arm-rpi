@@ -61,7 +61,10 @@ h3 span,h3 small{font-size:12px;color:var(--muted);margin-left:auto;font-weight:
 .camera-meta,.joint-summary{justify-content:space-between;font-size:12px;color:var(--muted);padding:0 var(--pad);min-height:46px}
 .camera-meta span{gap:7px}
 .camera-meta svg,.camera-meta b{color:var(--soft)}
-.camera-meta b{font:500 12px var(--mono);letter-spacing:.6px}
+.camera-meta b{font-size:13px;font-weight:600}
+#trackingValue{color:#35edff}
+#rightTracking{color:#ffb75f}
+@media(max-width:390px){.camera-meta b{font-size:12px}#resolution{font-size:10px}}
 .telemetry-column{grid-area:2/1}
 .telemetry-column header{min-height:45px}
 .telemetry-column h2{font-size:15px}
