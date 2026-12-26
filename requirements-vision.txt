@@ -1,0 +1,5 @@
+-r requirements.txt
+# Optional local Python vision, using the legacy MediaPipe Holistic API.
+numpy>=1.26,<2
+opencv-contrib-python>=4.8,<4.12
+mediapipe==0.10.18

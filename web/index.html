@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101416">
+  <title>Bionic Arm Control</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">BA</div>
+        <div><div class="brand-name">BIONIC ARM</div><div class="brand-subtitle">VISION CONTROL CONSOLE</div></div>
+      </div>
+      <div class="topbar-meta">
+        <div class="connection-state"><span class="state-dot" id="stateDot"></span><span id="connectionLabel">离线</span></div>
+        <button class="button button-primary" id="connectButton"><span class="button-icon">↗</span><span id="connectLabel">连接树莓派</span></button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="camera-column">
+        <div class="section-heading"><div><div class="eyebrow">01 / INPUT</div><h1>动作采集</h1></div><span class="live-chip" id="cameraChip">CAMERA OFF</span></div>
+        <div class="camera-card">
+          <video id="camera" autoplay muted playsinline></video>
+          <canvas id="landmarkCanvas"></canvas>
+          <div class="camera-fallback" id="cameraFallback"><div class="fallback-crosshair"></div><div class="fallback-title">等待摄像头输入</div><div class="fallback-copy">启动摄像头后，画面会显示在这里</div></div>
+          <div class="camera-overlay overlay-top"><span class="overlay-label">HAND TRACKING</span><span class="overlay-value" id="trackingValue">STANDBY</span></div>
+          <div class="camera-overlay overlay-bottom"><span>浏览器摄像头 / 实测帧率</span><span id="cameraTime">--:--:--</span></div>
+        </div>
+        <div class="camera-actions"><button class="button button-secondary" id="cameraButton"><span class="button-icon">◉</span><span id="cameraLabel">启动摄像头</span></button><div class="camera-note"><span class="signal-bars"><i></i><i></i><i></i><i></i></span><span>摄像头来自当前浏览器设备</span></div></div>
+        <div class="input-summary">
+          <div class="summary-item"><span class="summary-label">识别目标</span><strong id="targetValue">单手 / 12 关节</strong></div>
+          <div class="summary-item"><span class="summary-label">动作状态</span><strong id="motionValue">保持</strong></div>
+          <div class="summary-item"><span class="summary-label">目标发送频率</span><strong>20 Hz</strong></div>
+        </div>
+        <section class="precision-panel" aria-label="手指和手腕测量">
+          <div class="precision-heading"><strong>手指与手腕测量</strong><select id="handSide" aria-label="识别侧别"><option value="auto">自动锁定同侧</option><option value="left">左手</option><option value="right">右手</option></select></div>
+          <p id="handQuality" class="precision-note">等待三维手部关键点</p>
+          <table class="finger-table"><thead><tr><th>手指</th><th>MCP</th><th>PIP / IP</th><th>DIP</th></tr></thead><tbody id="fingerMeasurements"></tbody></table>
+          <div class="wrist-measurements"><span>腕屈伸 <b id="wristFlex">--</b></span><span>腕偏转 <b id="wristDeviation">--</b></span></div>
+          <p class="precision-note" id="wristQuality">腕关节测量需同侧手肘和手腕同时入镜</p>
+          <div class="calibration-actions"><button class="button button-quiet" id="calibrateOpen">张手标定</button><button class="button button-quiet" id="calibrateClosed">握拳标定</button><button class="button button-quiet" id="calibrateWrist">腕中立位</button><button class="button button-quiet" id="clearCalibration">清除标定</button></div>
+          <p id="calibrationStatus" class="precision-note">先张手、再握拳，各保持约 2 秒；腕标定时保持手与前臂平直。</p>
+          <p class="precision-note">单目三维估计，0.1° 是显示分辨率。张手标定后显示相对零位变化；拇指无 DIP。</p>
+        </section>
+      </section>
+
+      <section class="control-column">
+        <div class="section-heading control-heading"><div><div class="eyebrow">02 / CONTROL</div><h2>关节控制</h2></div><div class="mode-switch" role="group" aria-label="控制模式"><button class="mode-button active" data-mode="vision">视觉</button><button class="mode-button" data-mode="manual">手动</button></div></div>
+        <div class="control-board">
+          <div class="board-toolbar"><div><span class="board-title">LIVE JOINT MAP</span><span class="board-subtitle">识别映射 / 限位指令 °</span></div><span class="frame-counter">FRAME <b id="frameCounter">0000</b></span></div>
+          <div class="joint-groups">
+            <div class="joint-group"><div class="group-title"><span>手指</span><span>CH 00—04</span></div><div id="fingerJoints"></div></div>
+            <div class="joint-group"><div class="group-title"><span>手腕</span><span>CH 05—06</span></div><div id="wristJoints"></div></div>
+            <div class="joint-group"><div class="group-title"><span>机械臂</span><span>CH 07—11</span></div><div id="armJoints"></div></div>
+          </div>
+          <div class="board-footer"><button class="button button-quiet" id="armButton">使能</button><button class="button button-quiet" id="resetButton">急停复位</button><button class="button button-quiet" id="centerButton"><span class="button-icon">⌂</span>回中</button><div class="range-legend"><span><i class="legend-dot safe"></i>配置限位</span><span><i class="legend-dot target"></i>目标角度</span></div></div>
+        </div>
+      </section>
+
+      <aside class="telemetry-column">
+        <div class="section-heading"><div><div class="eyebrow">03 / SYSTEM</div><h2>系统状态</h2></div><span class="system-badge" id="systemBadge">DISARMED</span></div>
+        <div class="metrics-grid">
+          <div class="metric-card"><span class="metric-label">树莓派链路</span><strong id="serialMetric">OFFLINE</strong><span class="metric-detail" id="serialDetail">服务未连接</span></div>
+          <div class="metric-card"><span class="metric-label">控制延迟</span><strong><span id="latencyMetric">--</span><small> ms</small></strong><span class="metric-detail">指令往返实测</span></div>
+          <div class="metric-card"><span class="metric-label">视觉帧率</span><strong><span id="fpsMetric">--</span><small> FPS</small></strong><span class="metric-detail">目标 ≥ 20 FPS</span></div>
+          <div class="metric-card"><span class="metric-label">启用输出</span><strong><span id="jointMetric">0</span><small> / 12</small></strong><span class="metric-detail" id="outputDetail">无关节位置反馈</span></div>
+        </div>
+        <button class="estop-button" id="estopButton"><span class="estop-symbol">!</span><span><strong>紧急停止</strong><small>切断舵机 PWM 输出</small></span></button>
+        <div class="log-card"><div class="log-heading"><span>EVENT LOG</span><button class="icon-button" id="clearLogButton" title="清空日志">×</button></div><div class="log-list" id="logList"></div></div>
+        <div class="status-strip"><span class="status-key">CONTROLLER</span><span class="status-value">RASPBERRY PI</span></div>
+        <div class="status-strip"><span class="status-key">DRIVER</span><span class="status-value">I²C / PCA9685</span></div>
+      </aside>
+    </main>
+    <footer class="footer"><span>RASPBERRY PI · PCA9685 · 12-DOF PROTOTYPE</span><span id="footerClock">LOCAL 00:00:00</span></footer>
+  </div>
+  <script src="vendor/hands/hands.js"></script>
+  <script src="vendor/pose/pose.js"></script>
+  <script src="vision_math.js"></script>
+  <script src="app.js"></script>
+  <script src="vision_precision.js"></script>
+</body>
+</html>

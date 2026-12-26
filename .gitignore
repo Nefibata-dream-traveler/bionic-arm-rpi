@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+.env
+.env.*
+.venv-vision/
+hand_calibration*.json
+*.log
+*.pem
+*.key
+node_modules/
